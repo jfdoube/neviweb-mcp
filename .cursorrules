@@ -1,0 +1,50 @@
+# neviweb-mcp
+
+MCP server for the Neviweb smart home API. TypeScript, Node 20+, stdio transport.
+
+## Git workflow
+
+- Never commit directly to `main`. Create a feature branch first (`feat/`, `fix/`, `chore/`).
+- Only commit when explicitly asked. Do not push unless asked.
+
+## Architecture
+
+- `src/index.ts` — MCP server entry point (stdio only).
+- `src/neviweb-client.ts` — Neviweb REST API client (auth, session cache, fetch).
+- `src/tools.ts` — Tool registration with Zod schemas.
+- `src/session-store.ts` — Local session token persistence.
+
+When adding a new endpoint:
+
+1. Add the API method to `src/neviweb-client.ts`.
+2. Register a tool with Zod schema in `src/tools.ts`.
+3. Update `openapi.yaml` if the upstream API shape changed.
+
+## Code style
+
+- ESM imports with `.js` extensions (TypeScript `moduleResolution: bundler`).
+- Use Zod for all tool input validation; include `.describe()` on every field.
+- Return tool results via `textResult()` (JSON-stringified text content).
+- For write tools, use `pickPayload()` with an explicit allowlist — never forward arbitrary client fields.
+- Keep changes minimal and focused; match existing patterns.
+
+## Security
+
+- Credentials live in `.env` only (`NEVIWEB_EMAIL`, `NEVIWEB_PASSWORD`). Never hardcode secrets or commit `.env`.
+- Use stdio transport; do not expose HTTP endpoints.
+- Session cache defaults to `~/.cache/neviweb-mcp/` (mode 600). Respect `NEVIWEB_SESSION_CACHE_DIR`.
+- Neviweb allows max 5 concurrent sessions — prefer token refresh over re-login.
+- Avoid polling more frequently than ~5 minutes to prevent session issues.
+
+## Testing & build
+
+- Run `npm run typecheck` after TypeScript changes.
+- Run `npm run build` before testing the compiled server.
+- Run `npm run smoke` for end-to-end stdio validation.
+- Use `npm run dev` (tsx watch) for local development.
+
+## MCP tools
+
+Existing tools: `neviweb_get_locations`, `neviweb_get_devices`, `neviweb_get_device`, `neviweb_get_device_attributes`, `neviweb_update_location`, `neviweb_update_device`.
+
+Authentication is automatic on first tool call — no separate login tool.
