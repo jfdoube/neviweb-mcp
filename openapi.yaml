@@ -1,0 +1,525 @@
+openapi: 3.0.3
+info:
+  title: Neviweb REST API
+  description: |
+    OpenAPI description of the **Neviweb** (Sinopé) smart-home REST API as used by
+    `neviweb-client.ts` in this repo. This documents `https://neviweb.com/api` only —
+    not the local MCP server (stdio / HTTP+SSE).
+
+    ### Authentication
+    1. `POST /login` with email/password → `session` and `refreshToken`.
+    2. Send `session-id` header and/or `Cookie: session=…; refreshToken=…` on subsequent calls.
+    3. On `401`, call `POST /token/refresh` with the refresh cookie/body, then retry.
+
+    ### Client identification
+    Authenticated requests should include `SWS-Requester` (JSON) identifying the web app
+    interface and version, matching the Neviweb web client.
+  version: "1.0.0"
+  contact:
+    name: Neviweb
+    url: https://neviweb.com
+
+servers:
+  - url: https://neviweb.com/api
+    description: Production Neviweb API
+
+tags:
+  - name: Auth
+    description: Session login and token refresh
+  - name: Locations
+    description: Homes / buildings on the account
+  - name: Devices
+    description: Thermostats, switches, and other devices
+
+paths:
+  /login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with email and password
+      operationId: login
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              username: user@example.com
+              password: "********"
+              interface: neviweb
+              stayConnected: 1
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /token/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh session using refresh token
+      operationId: refreshToken
+      security:
+        - refreshTokenCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New session issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshResponse"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /locations:
+    get:
+      tags: [Locations]
+      summary: List locations for an account
+      operationId: listLocations
+      security:
+        - sessionId: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+        - name: account$id
+          in: query
+          required: true
+          description: Account ID (from login response `account.id`)
+          schema:
+            type: integer
+            example: 12345
+      responses:
+        "200":
+          description: List of locations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Location"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /locations/{locationId}:
+    put:
+      tags: [Locations]
+      summary: Update location settings
+      operationId: updateLocation
+      security:
+        - sessionId: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+        - $ref: "#/components/parameters/LocationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocationUpdate"
+      responses:
+        "200":
+          description: Location updated (body may be empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "204":
+          description: Location updated, no response body
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /devices:
+    get:
+      tags: [Devices]
+      summary: List devices in a location
+      operationId: listDevices
+      security:
+        - sessionId: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+        - name: location$id
+          in: query
+          required: true
+          description: Location ID to list devices for
+          schema:
+            type: integer
+            example: 67890
+      responses:
+        "200":
+          description: List of devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Device"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /devices/{deviceId}:
+    get:
+      tags: [Devices]
+      summary: Get a single device by ID
+      operationId: getDevice
+      security:
+        - sessionId: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+        - $ref: "#/components/parameters/DeviceId"
+      responses:
+        "200":
+          description: Device details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+    put:
+      tags: [Devices]
+      summary: Update or control a device
+      operationId: updateDevice
+      security:
+        - sessionId: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+        - $ref: "#/components/parameters/DeviceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceUpdate"
+      responses:
+        "200":
+          description: Device updated (body may be empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "204":
+          description: Device updated, no response body
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /device/{deviceId}/attribute:
+    get:
+      tags: [Devices]
+      summary: Read real-time device attributes
+      description: |
+        Fetch one or more live attributes for a device. Attribute names are device-type
+        specific. Common thermostat attributes include `roomTemperatureDisplay`,
+        `roomSetpoint`, `outputPercentDisplay`, and `systemMode`. Floor thermostats may
+        also expose `airFloorMode`. Water heaters may use `onOff`, `waterLeakStatus`,
+        and `roomTemperature`.
+      operationId: getDeviceAttributes
+      security:
+        - sessionId: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SwsRequester"
+        - $ref: "#/components/parameters/DeviceId"
+        - name: attributes
+          in: query
+          required: true
+          description: Comma-separated list of attribute names
+          schema:
+            type: string
+          example: roomTemperatureDisplay,roomSetpoint,systemMode
+      responses:
+        "200":
+          description: Map of attribute name to current value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceAttributes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+components:
+  securitySchemes:
+    sessionId:
+      type: apiKey
+      in: header
+      name: session-id
+      description: Session token returned by `/login` or `/token/refresh`
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Session cookie; often sent together with `refreshToken`
+    refreshTokenCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+      description: Refresh token cookie used for `/token/refresh`
+
+  parameters:
+    SwsRequester:
+      name: SWS-Requester
+      in: header
+      required: true
+      description: |
+        JSON string identifying the client, e.g.
+        `{"web-app":{"interface":"neviweb","app-version":"2.38.2"}}`
+      schema:
+        type: string
+      example: '{"web-app":{"interface":"neviweb","app-version":"2.38.2"}}'
+
+    LocationId:
+      name: locationId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 67890
+
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 111222
+
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password, interface, stayConnected]
+      properties:
+        username:
+          type: string
+          format: email
+          description: Account email address
+        password:
+          type: string
+          format: password
+          writeOnly: true
+        interface:
+          type: string
+          enum: [neviweb]
+        stayConnected:
+          type: integer
+          enum: [0, 1]
+          description: Keep session alive across restarts when supported
+
+    LoginResponse:
+      type: object
+      required: [user, account, iat, session, refreshToken]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        account:
+          $ref: "#/components/schemas/Account"
+        iat:
+          type: integer
+          description: Issued-at timestamp (Unix seconds)
+        session:
+          type: string
+          description: Session token for authenticated requests
+        refreshToken:
+          type: string
+          description: Token used to obtain a new session
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    RefreshResponse:
+      type: object
+      properties:
+        session:
+          type: string
+        refreshToken:
+          type: string
+
+    User:
+      type: object
+      required: [id, email, locale, format]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        locale:
+          type: string
+        format:
+          $ref: "#/components/schemas/UserFormat"
+
+    UserFormat:
+      type: object
+      properties:
+        time:
+          type: string
+        temperature:
+          type: string
+        distance:
+          type: string
+
+    Account:
+      type: object
+      required: [id, interface, type]
+      properties:
+        id:
+          type: integer
+        interface:
+          type: string
+        type:
+          type: string
+
+    Location:
+      type: object
+      required:
+        - id
+        - account$id
+        - name
+        - postalCode
+        - mode
+        - icon
+        - kwhCost
+        - deviceListUpdate
+        - modified
+        - created
+      properties:
+        id:
+          type: integer
+        account$id:
+          type: integer
+        name:
+          type: string
+        postalCode:
+          type: string
+        mode:
+          type: string
+          description: Occupancy / heating mode (e.g. home, away, sleep, manual)
+        icon:
+          type: integer
+        kwhCost:
+          type: number
+          format: float
+        deviceListUpdate:
+          type: string
+          format: date-time
+        modified:
+          type: string
+          format: date-time
+        created:
+          type: string
+          format: date-time
+
+    LocationUpdate:
+      type: object
+      description: Partial update; send only fields to change
+      properties:
+        mode:
+          type: string
+          enum: [home, away, sleep, manual]
+        kwhCost:
+          type: number
+          format: float
+          description: Electricity cost per kWh
+        name:
+          type: string
+
+    Device:
+      type: object
+      required:
+        - id
+        - identifier
+        - name
+        - family
+        - location$id
+        - sku
+        - vendor
+      properties:
+        id:
+          type: integer
+        identifier:
+          type: string
+        name:
+          type: string
+        family:
+          type: string
+        location$id:
+          type: integer
+        parentDevice$id:
+          type: integer
+          nullable: true
+        sku:
+          type: string
+        vendor:
+          type: string
+
+    DeviceUpdate:
+      type: object
+      description: Partial update; send only fields to change
+      properties:
+        name:
+          type: string
+        setpoint:
+          type: number
+          description: Target temperature in the account's configured unit (°C or °F)
+        output:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Output level (0 = off, 100 = full on) for applicable devices
+
+    DeviceAttributes:
+      type: object
+      additionalProperties: true
+      description: Attribute names as keys; value types vary by device and attribute
+
+    ErrorBody:
+      type: string
+      description: Error payload (format not guaranteed; may be HTML on server errors)
+
+  responses:
+    Unauthorized:
+      description: Missing or expired session; refresh or re-login
+    Error:
+      description: Request failed
+      content:
+        text/plain:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
