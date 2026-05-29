@@ -1,0 +1,12 @@
+services:
+  neviweb:
+    build: .
+    stdin_open: true
+    env_file: .env
+    environment:
+      NEVIWEB_SESSION_CACHE_DIR: /cache
+    volumes:
+      - neviweb-cache:/cache
+
+volumes:
+  neviweb-cache:

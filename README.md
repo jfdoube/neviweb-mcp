@@ -6,7 +6,7 @@ An MCP (Model Context Protocol) server for the [Neviweb](https://neviweb.com) sm
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 20+ (or Docker — see [Docker Compose](#docker-compose) below)
 - A [Neviweb](https://neviweb.com) account with registered devices
 
 ## Setup
@@ -46,6 +46,47 @@ For development without a build step, change the command to:
 "command": "npx",
 "args": ["tsx", "${workspaceFolder}/src/index.ts"]
 ```
+
+## Docker Compose
+
+Run the MCP server in a container with stdio attached (same transport as local `npm start`). Session tokens persist in a Docker volume at `/cache`.
+
+```bash
+cp .env.example .env   # fill in NEVIWEB_EMAIL and NEVIWEB_PASSWORD
+npm run docker:build
+npm run docker:run     # blocks on stdio; Ctrl+C to exit
+```
+
+Or use Compose directly:
+
+```bash
+docker compose build
+docker compose run --rm -i neviweb
+```
+
+**Cursor (optional)** — use Docker instead of local Node. Build the image first, then point MCP at Compose:
+
+```json
+{
+  "mcpServers": {
+    "neviweb": {
+      "type": "stdio",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-f",
+        "${workspaceFolder}/docker-compose.yml",
+        "run",
+        "--rm",
+        "-i",
+        "neviweb"
+      ]
+    }
+  }
+}
+```
+
+The default [`.cursor/mcp.json`](.cursor/mcp.json) still uses local `node`; switch to the snippet above only if you want containerized runs.
 
 ## Available tools
 
@@ -106,6 +147,8 @@ Session tokens are cached locally under `~/.cache/neviweb-mcp/` (override with `
 | `npm start` | Run compiled server (stdio) |
 | `npm run typecheck` | Type-check without emitting |
 | `npm run smoke` | End-to-end stdio smoke test |
+| `npm run docker:build` | Build the Docker image |
+| `npm run docker:run` | Run the server via `docker compose run` (stdio) |
 
 ## Adding a new endpoint
 
